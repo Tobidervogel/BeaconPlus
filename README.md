@@ -23,20 +23,11 @@ BeaconPlus ist ein Plugin für Minecraft-Server der Version **26.3**. Das normal
 
 ## So funktioniert es
 
-```mermaid
-flowchart LR
-    A["Beacon auf<br>Pyramide"] --> B["Schleichen und<br>Rechtsklick"]
-    B --> C["Effekt im Menü<br>anklicken"]
-    C --> D["Alle 4 Sekunden:<br>Wer ist im Bereich?"]
-    D --> E["Diese Spieler<br>bekommen den Effekt"]
-    E --> D
-```
-
 1. Baue einen Beacon auf eine Pyramide. Der Himmel darüber muss frei sein, Glas stört nicht.
 2. **Schleiche und mach einen Rechtsklick** auf den Beacon. Ohne Schleichen öffnet sich das normale Menü.
 3. **Linksklick** auf einen Effekt schaltet ihn ein, jeder weitere erhöht die Stufe. **Rechtsklick** entfernt ihn wieder.
 
-Der Effekt wirkt auf alle Spieler im Bereich. Wer den Bereich verlässt, behält ihn noch bis zu 15 Sekunden.
+Alle vier Sekunden schaut das Plugin nach, wer im Bereich ist, und gibt allen dort den Effekt. Wer den Bereich verlässt, behält ihn noch bis zu 15 Sekunden.
 
 ### Wie weit reicht der Beacon?
 
@@ -173,7 +164,7 @@ Beim Start sucht das Plugin nach einer neuen Version und legt sie bereit. Aktiv 
 Jede offizielle Jar trägt eine digitale Unterschrift. BeaconPlus prüft sie bei jedem Start und bei jedem Update:
 
 ```mermaid
-flowchart LR
+flowchart TD
     J["Jar-Datei"] --> P{"Unterschrift<br>echt?"}
     P -- ja --> S["Plugin startet"]
     P -- nein --> X["Plugin schaltet sich ab,<br>Grund steht im Log"]
