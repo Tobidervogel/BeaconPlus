@@ -147,28 +147,6 @@ Sie ist ausgeschaltet. Wenn du sie einschaltest, hat jeder Effekt sein eigenes I
 Mit einem Rechte-Plugin wie LuckPerms kannst du `beaconplus.use` auch einzelnen Spielern geben.
 </details>
 
-## Wenn etwas nicht klappt
-
-| Problem | Lösung |
-|---|---|
-| Der Effekt wirkt nicht | Prüfe die Pyramide und ob ein undurchsichtiger Block über dem Beacon liegt. |
-| Beim Schleichen passiert nichts | Dir fehlt das Recht. Ein Operator kann das Menü im Einstellungsmenü für alle freigeben. |
-| Der Bereich endet früher als eingestellt | Der Beacon wirkt nur, solange sein Chunk geladen ist. |
-| Ein Effekt fehlt im Menü | Schau ins Server-Log. Fehler in `effects.yml` stehen dort mit Grund. |
-| "Diese Jar ist nicht original" | Lade die Jar neu von der Release-Seite. Sie wurde verändert oder selbst gebaut. |
-
-## Updates und Echtheit
-
-Beim Start sucht das Plugin nach einer neuen Version und legt sie bereit. Aktiv wird sie beim nächsten Neustart. Wer das nicht möchte, schaltet es im Einstellungsmenü ab.
-
-Jede offizielle Jar trägt eine digitale Unterschrift. BeaconPlus prüft sie bei jedem Start und bei jedem Update:
-
-```mermaid
-flowchart TD
-    J["Jar-Datei"] --> P{"Unterschrift<br>echt?"}
-    P -- ja --> S["Plugin startet"]
-    P -- nein --> X["Plugin schaltet sich ab,<br>Grund steht im Log"]
-```
 
 ## Den Quellcode lesen
 
