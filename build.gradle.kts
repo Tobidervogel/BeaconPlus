@@ -3,7 +3,7 @@ import java.io.ByteArrayOutputStream
 plugins { java }
 
 group = "de.tobi"
-version = "1.0.0"
+version = "1.1.0"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
@@ -20,7 +20,15 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 
 tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
 
+// Die Bilder der Oberfläche. Dieselbe Datei steckt in der Jar (für die Prüfsumme) und liegt neben dem Release (zum Laden).
+val packZip by tasks.registering(Zip::class) {
+    from("src/pack")
+    archiveFileName = "BeaconPlus-Oberflaeche.zip"
+}
+tasks.assemble { dependsOn(packZip) }
+
 tasks.processResources {
+    from(packZip)
     val v = project.version.toString()
     inputs.property("version", v)
     filesMatching("plugin.yml") { expand("version" to v) }

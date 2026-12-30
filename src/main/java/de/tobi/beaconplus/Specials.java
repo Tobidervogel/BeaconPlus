@@ -1,9 +1,11 @@
 package de.tobi.beaconplus;
 
+import de.tobi.beaconplus.BeaconStore.Pos;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -25,27 +27,32 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 /** Effekte, die es in Minecraft nicht gibt. In effects.yml heißen sie beaconplus:glide und so weiter. */
 final class Specials implements Listener {
 
-    /** Die Spezialeffekte mit Name, Symbol und Erklärung fürs Menü. */
+    /** Die Spezialeffekte mit Name, Symbol, kurzer und langer Erklärung fürs Menü. */
     enum Special {
-        GLIDE("Gleiten", Material.ELYTRA, "In der Luft Springen drücken: gleiten ohne Elytra"),
-        LAUNCH("Abheben", Material.WIND_CHARGE, "Schleichen und Springen schleudert dich hoch"),
-        FLY("Fliegen", Material.FEATHER, "Fliegen wie im Kreativmodus"),
-        NO_FALL("Kein Fallschaden", Material.HAY_BLOCK, "Stürze tun nicht weh"),
-        NO_HUNGER("Kein Hunger", Material.COOKED_BEEF, "Die Hungerleiste sinkt nicht"),
-        MORE_XP("Mehr Erfahrung", Material.EXPERIENCE_BOTTLE, "Stufe 1 gibt doppelte Erfahrung, Stufe 2 dreifache");
+        GLIDE("Gleiten", Material.ELYTRA, "ohne Elytra gleiten", "In der Luft Springen drücken: gleiten ohne Elytra"),
+        LAUNCH("Abheben", Material.WIND_CHARGE, "schleudert hoch", "Schleichen und Springen schleudert dich hoch"),
+        FLY("Fliegen", Material.FEATHER, "", "Fliegen wie im Kreativmodus, nur im Bereich des Beacons"),
+        NO_FALL("Kein Fallschaden", Material.GOLDEN_BOOTS, "sicher landen", "Stürze tun nicht weh"),
+        NO_HUNGER("Kein Hunger", Material.COOKED_BEEF, "immer satt", "Die Hungerleiste sinkt nicht"),
+        MORE_XP("Mehr Erfahrung", Material.EXPERIENCE_BOTTLE, "", "Stufe 1 gibt doppelte Erfahrung, Stufe 2 dreifache");
 
         final String label;
         final Material icon;
+        /** Kurz genug für die rechte Seite des Menüs. Leer, wenn die Wirkung von der Stufe abhängt. */
+        final String brief;
         final String hint;
 
-        Special(String label, Material icon, String hint) {
+        Special(String label, Material icon, String brief, String hint) {
             this.label = label;
             this.icon = icon;
+            this.brief = brief;
             this.hint = hint;
         }
 
@@ -65,11 +72,24 @@ final class Specials implements Listener {
     /** Ein laufender Effekt: seine Stufe und der Tick, an dem er endet. */
     private record Active(int level, long until) {}
 
+    /** Bereich eines Beacons, in dem man fliegen darf, und die höchste erlaubte Höhe darin. */
+    private record Zone(Pos beacon, double range, int ceiling, long until) {
+        boolean contains(Player p) {
+            return p.getWorld().getName().equals(beacon.world()) && BeaconPlus.inRange(p.getLocation(), beacon, range);
+        }
+    }
+
     private final BeaconPlus plugin;
     /** Bleibt auch nach einem Absturz beim Spieler, damit Fliegen nicht für immer erlaubt bleibt. */
     private final NamespacedKey flyMark;
+    /** Bleibt beim Abmelden in der Luft gespeichert, damit der Sturz nach dem Wiederkommen nicht weh tut. */
+    private final NamespacedKey landingMark;
     /** Welche Spezialeffekte gerade bei wem laufen. */
     private final Map<UUID, Map<Special, Active>> active = new HashMap<>();
+    /** Wo jemand fliegen darf, je Beacon ein Bereich. So reißt das Fliegen zwischen zwei Beacons nicht ab. */
+    private final Map<UUID, Map<Pos, Zone>> zones = new HashMap<>();
+    /** Wer nach dem Fliegen gerade langsam zu Boden sinkt. */
+    private final Set<UUID> floating = new HashSet<>();
     /** Wer gerade durch dieses Plugin gleitet. Echte Elytren stehen hier nicht. */
     private final Set<UUID> gliding = new HashSet<>();
     /** Nächster Sturz tut nicht weh: der Effekt hat den Spieler erst in die Luft gebracht. */
@@ -82,6 +102,7 @@ final class Specials implements Listener {
     Specials(BeaconPlus plugin) {
         this.plugin = plugin;
         flyMark = new NamespacedKey(plugin, "fly");
+        landingMark = new NamespacedKey(plugin, "landing");
         Bukkit.getOnlinePlayers().forEach(this::revokeFlight);
         Bukkit.getScheduler().runTaskTimer(plugin, this::step, STEP, STEP);
     }
@@ -91,10 +112,28 @@ final class Specials implements Listener {
         Map<Special, Active> mine = active.computeIfAbsent(p.getUniqueId(), k -> new EnumMap<>(Special.class));
         // Mehrere Beacons: die stärkste laufende Stufe gewinnt.
         mine.merge(s, new Active(level, now + ticks), (a, b) -> a.until() > now && a.level() > b.level() ? a : b);
-        if (s == Special.FLY && canFly(p) && !p.getAllowFlight()) {
+    }
+
+    /** Dasselbe fürs Fliegen. Es gilt nur im Bereich des Beacons, deshalb merkt sich das Plugin den Bereich dazu. */
+    void allowFlight(Player p, Pos beacon, double range, int ceiling, int ticks) {
+        zones.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(beacon, new Zone(beacon, range, ceiling, now + ticks));
+        fly(p);
+    }
+
+    /** Erlaubt das Fliegen im Bereich und beendet es außerhalb. */
+    private void fly(Player p) {
+        // Überlappen sich mehrere Beacons, zählt die größte Höhe.
+        OptionalInt ceiling = zones.getOrDefault(p.getUniqueId(), Map.of()).values().stream()
+                .filter(z -> z.until() > now && z.contains(p)).mapToInt(Zone::ceiling).max();
+        if (ceiling.isEmpty()) {
+            revokeFlight(p);
+            return;
+        }
+        if (canFly(p) && !p.getAllowFlight()) {
             p.setAllowFlight(true);
             p.getPersistentDataContainer().set(flyMark, PersistentDataType.BYTE, (byte) 1);
         }
+        limitHeight(p, ceiling.getAsInt());
     }
 
     /** Stufe des laufenden Effekts, 0 heißt nicht aktiv. */
@@ -108,7 +147,11 @@ final class Specials implements Listener {
         now += STEP;
         for (Player p : Bukkit.getOnlinePlayers()) {
             UUID id = p.getUniqueId();
-            if (level(p, Special.FLY) == 0) revokeFlight(p);
+            fly(p);
+            if (floating.contains(id)) {
+                if (grounded(p) || p.isFlying() || p.isGliding()) floating.remove(id);
+                else sink(p);
+            }
             if (gliding.contains(id) && (level(p, Special.GLIDE) == 0 || grounded(p))) {
                 gliding.remove(id);
                 p.setGliding(false);
@@ -124,6 +167,23 @@ final class Specials implements Listener {
             m.values().removeIf(a -> a.until() <= now);
             return m.isEmpty();
         });
+        zones.values().removeIf(m -> {
+            m.values().removeIf(z -> z.until() <= now);
+            return m.isEmpty();
+        });
+    }
+
+    /** Drückt beim Fliegen sanft nach unten, sobald die Höhe der Stufe erreicht ist. */
+    private void limitHeight(Player p, int ceiling) {
+        double above = p.getLocation().getY() - ceiling;
+        if (above <= 0 || !p.isFlying() || !p.getPersistentDataContainer().has(flyMark, PersistentDataType.BYTE) || !canFly(p)) return;
+        if (above < 4) {
+            p.setVelocity(p.getVelocity().setY(-0.8));
+        } else {
+            // Wer den Stoß nicht mitmacht oder von einem Berg losfliegt, fällt. Ein Teleport könnte ihn in Blöcke setzen.
+            softLanding.add(p.getUniqueId());
+            p.setFlying(false);
+        }
     }
 
     /** Kreativ und Zuschauer fliegen sowieso, die fasst das Plugin nicht an. */
@@ -136,9 +196,18 @@ final class Specials implements Listener {
         if (!p.getPersistentDataContainer().has(flyMark, PersistentDataType.BYTE)) return;
         p.getPersistentDataContainer().remove(flyMark);
         if (!canFly(p)) return;
-        if (p.isFlying()) softLanding.add(p.getUniqueId());
+        if (p.isFlying()) {
+            softLanding.add(p.getUniqueId());
+            floating.add(p.getUniqueId());
+            sink(p);
+        }
         p.setFlying(false);
         p.setAllowFlight(false);
+    }
+
+    /** Sanfter Fall für anderthalb Sekunden, wird bis zur Landung verlängert. Ein längerer eigener Trank bleibt unberührt. */
+    private static void sink(Player p) {
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 30, 0, true, false, true));
     }
 
     /** Verlässt sich nicht auf den Client: ein manipulierter Client könnte die Landung verschweigen. */
@@ -216,7 +285,13 @@ final class Specials implements Listener {
     /** Nach einem Absturz des Servers konnte niemand das Fliegen zurücknehmen, das passiert dann hier. */
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        revokeFlight(event.getPlayer());
+        Player p = event.getPlayer();
+        revokeFlight(p);
+        if (p.getPersistentDataContainer().has(landingMark, PersistentDataType.BYTE)) {
+            p.getPersistentDataContainer().remove(landingMark);
+            softLanding.add(p.getUniqueId());
+            floating.add(p.getUniqueId());
+        }
     }
 
     @EventHandler
@@ -230,7 +305,9 @@ final class Specials implements Listener {
         revokeFlight(p);
         if (gliding.remove(id)) p.setGliding(false);
         active.remove(id);
-        softLanding.remove(id);
+        zones.remove(id);
+        floating.remove(id);
+        if (softLanding.remove(id)) p.getPersistentDataContainer().set(landingMark, PersistentDataType.BYTE, (byte) 1);
         jumpHeld.remove(id);
     }
 }

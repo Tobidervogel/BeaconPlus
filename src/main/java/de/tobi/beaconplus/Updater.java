@@ -66,7 +66,7 @@ final class Updater {
     }
 
     /** Eine Anfrage mit Zeitlimit. GitHub verlangt einen User-Agent, mehr als den Namen des Plugins erfährt es nicht. */
-    private static HttpRequest request(String url) {
+    static HttpRequest request(String url) {
         return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("User-Agent", "BeaconPlus").build();
     }
 

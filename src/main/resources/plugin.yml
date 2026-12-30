@@ -10,8 +10,8 @@ commands:
     permission: beaconplus.admin
 permissions:
   beaconplus.admin:
-    description: Alles verwalten, ohne Kosten und Bedingungen
+    description: Alles verwalten, auch an fremden Beacons
     default: op
   beaconplus.use:
-    description: Eigene Effekte am Beacon kaufen (Bedingungen und Kosten gelten)
+    description: Effekte am Beacon kaufen, auch wenn es nicht für alle Spieler erlaubt ist
     default: op

@@ -6,66 +6,159 @@
 #     name: "Anzeigename"    Farben mit &
 #     enabled: true          false: wirkt nicht und fehlt im Menü
 #     players: true          false: nur Operatoren können ihn aktivieren
-#     icon: GOLDEN_CARROT    Symbol im Menü
+#     icon: GOLDEN_CARROT    eigenes Symbol im Menü, ohne Angabe das Symbol des Effekts
 #     max-level: 1           höchste Stufe (1 bis 255)
-#     min-tier: 1            nötige Pyramidenstufe (1 bis 4)
+#     min-tier: 1            nötige Pyramidenstufe (1 bis 4), bestimmt auch die Reihe im Menü
+#     heights: [10, 20]      nur bei Fliegen: Blöcke über dem Beacon, je Stufe eine Zahl
 #     item: DIAMOND          womit bezahlt wird, falls Bezahlung an ist
-#     base-cost: 8           Grundpreis, 0 = kostenlos
+#     base-cost: 8           Grundpreis, 0 = kostenlos. Die Stufen danach steigen wie in config.yml eingestellt.
+#     prices: [8, 20, 50]    eigener Preis je Stufe statt Grundpreis
 #
 # Spezialeffekte, die es in Minecraft nicht gibt:
 #   beaconplus:glide      in der Luft Springen drücken: gleiten ohne Elytra
 #   beaconplus:launch     Schleichen und Springen schleudert hoch, Stufe = Höhe
-#   beaconplus:fly        fliegen wie im Kreativmodus
+#   beaconplus:fly        fliegen wie im Kreativmodus, im Bereich des Beacons und bis zur Höhe aus heights
 #   beaconplus:no_fall    kein Fallschaden
 #   beaconplus:no_hunger  Hungerleiste sinkt nicht
 #   beaconplus:more_xp    Stufe 1 doppelte Erfahrung, Stufe 2 dreifache
 #
 # Sofort wirkende Effekte (instant_health, instant_damage, saturation) sind nicht möglich.
 
+# Ab Pyramide 1
+
 nachtsicht:
   name: "&9Nachtsicht"
   type: night_vision
-  icon: GOLDEN_CARROT
   max-level: 1
+  min-tier: 1
+  item: DIAMOND
+  base-cost: 4
+
+unterwasseratmung:
+  name: "&3Unterwasseratmung"
+  type: water_breathing
+  max-level: 1
+  min-tier: 1
+  item: DIAMOND
+  base-cost: 4
+
+schnelligkeit:
+  name: "&bSchnelligkeit"
+  type: speed
+  max-level: 2
+  min-tier: 1
   item: DIAMOND
   base-cost: 8
 
 eile:
   name: "&eEile"
   type: haste
-  icon: GOLDEN_PICKAXE
   max-level: 4
+  min-tier: 1
+  item: DIAMOND
+  base-cost: 8
+
+# Ab Pyramide 2
+
+sprungkraft:
+  name: "&aSprungkraft"
+  type: jump_boost
+  max-level: 2
+  min-tier: 2
+  item: DIAMOND
+  base-cost: 8
+
+kein_fallschaden:
+  name: "&dKein Fallschaden"
+  type: beaconplus:no_fall
+  max-level: 1
+  min-tier: 2
   item: DIAMOND
   base-cost: 16
 
 feuerresistenz:
   name: "&6Feuerresistenz"
   type: fire_resistance
-  icon: MAGMA_CREAM
   max-level: 1
+  min-tier: 2
   item: DIAMOND
   base-cost: 16
 
-unterwasseratmung:
-  name: "&3Unterwasseratmung"
-  type: water_breathing
-  icon: PUFFERFISH
-  max-level: 1
+resistenz:
+  name: "&7Resistenz"
+  type: resistance
+  max-level: 2
+  min-tier: 2
   item: DIAMOND
-  base-cost: 8
+  base-cost: 16
 
-gleiten:
-  name: "&dGleiten"
-  type: beaconplus:glide
-  icon: ELYTRA
+# Ab Pyramide 3
+
+kein_hunger:
+  name: "&dKein Hunger"
+  type: beaconplus:no_hunger
   max-level: 1
+  min-tier: 3
+  item: DIAMOND
+  base-cost: 24
+
+absorption:
+  name: "&6Absorption"
+  type: absorption
+  max-level: 2
+  min-tier: 3
+  item: DIAMOND
+  base-cost: 24
+
+staerke:
+  name: "&cStärke"
+  type: strength
+  max-level: 2
+  min-tier: 3
+  item: DIAMOND
+  base-cost: 24
+
+mehr_erfahrung:
+  name: "&dMehr Erfahrung"
+  type: beaconplus:more_xp
+  max-level: 2
+  min-tier: 3
   item: DIAMOND
   base-cost: 32
+
+# Ab Pyramide 4
 
 abheben:
   name: "&dAbheben"
   type: beaconplus:launch
-  icon: WIND_CHARGE
   max-level: 5
+  min-tier: 4
   item: DIAMOND
-  base-cost: 8
+  base-cost: 12
+
+regeneration:
+  name: "&dRegeneration"
+  type: regeneration
+  max-level: 2
+  min-tier: 4
+  item: DIAMOND
+  base-cost: 32
+
+fliegen:
+  name: "&dFliegen"
+  type: beaconplus:fly
+  max-level: 2
+  min-tier: 4
+  heights: [10, 20]
+  item: DIAMOND
+  base-cost: 64
+
+gleiten:
+  name: "&dGleiten"
+  type: beaconplus:glide
+  # Gleiten ohne Elytra ist sehr stark, deshalb erst einschalten, wenn du es möchtest.
+  enabled: false
+  max-level: 1
+  min-tier: 4
+  item: DIAMOND
+  base-cost: 64

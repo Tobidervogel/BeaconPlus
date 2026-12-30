@@ -39,6 +39,25 @@ final class SelfCheck {
         assert BeaconPlus.inRange(0, 300, 0, 50) : "nach oben offen";
         assert !BeaconPlus.inRange(0, -51, 0, 50);
 
+        Setting heights = Setting.find(Setting.EFFECT, "heights");
+        assert heights.parse("[10, 20]").equals(java.util.List.of(10, 20)) : "so steht es in der Datei";
+        assert heights.parse("10,20").equals(heights.parse("[10, 20]")) && heights.parse("").equals(java.util.List.of());
+        for (String wrong : new String[] {"0", "10,x", "-5", "1000"}) {
+            try {
+                heights.parse(wrong);
+                throw new AssertionError("Flughöhe angenommen: " + wrong);
+            } catch (IllegalArgumentException expected) { }
+        }
+        var fly = new BeaconPlus.Effect("f", "f", null, Specials.Special.FLY, null, 9, null, 8, true, true, 3, java.util.List.of(10, 25), java.util.List.of(5, 40));
+        assert fly.height(1) == 10 && fly.height(2) == 25 && fly.height(4) == 45 : "fehlende Höhen gehen in Zehnerschritten weiter";
+        assert fly.cost(1, "linear") == 5 && fly.cost(2, "linear") == 40 && fly.cost(3, "linear") == 24 : "ohne eigenen Preis gilt der Grundpreis";
+        Setting prices = Setting.find(Setting.EFFECT, "prices");
+        assert prices.parse("0,16,2304").equals(java.util.List.of(0, 16, 2304)) && prices.parse("auto").equals(java.util.List.of());
+        // Alle kurzen Wirkungen müssen ungekürzt auf die rechte Seite des Menüs passen.
+        for (String text : SettingsMenu.briefs()) assert Page.width(text) <= 100 : text + " ist " + Page.width(text) + " Pixel breit";
+
+        for (String effect : SettingsMenu.known()) assert SettingsMenu.icon(effect) != null : effect; // wirft bei einem Tippfehler
+
         updater(Path.of(args[0]), args[1]);
         System.out.println("Selbsttest bestanden");
     }

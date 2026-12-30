@@ -33,6 +33,6 @@ jobs:
       - name: Schlüssel löschen
         if: always()
         run: rm -rf ~/.beaconplus
-      - run: gh release create "$GITHUB_REF_NAME" "build/libs/BeaconPlus-${GITHUB_REF_NAME#v}.jar" --prerelease --verify-tag --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" "build/libs/BeaconPlus-${GITHUB_REF_NAME#v}.jar" build/distributions/BeaconPlus-Oberflaeche.zip --prerelease --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

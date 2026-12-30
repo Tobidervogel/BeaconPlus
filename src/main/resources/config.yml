@@ -7,25 +7,28 @@
 players:
   # false: nur Operatoren und Spieler mit dem Recht beaconplus.use
   # true: alle Spieler, solange sie die Bedingungen erfüllen
-  enabled: false
-  # Besitzer ist, wer an dem Beacon zuerst etwas aktiviert.
+  enabled: true
+  # Besitzer ist, wer an dem Beacon zuerst etwas aktiviert. Er kann andere Spieler mit der Tür im Menü freigeben.
+  # false: alle dürfen an jeden Beacon
   only-own-beacon: true
-  # Mindeststufe der Pyramide (0 bis 4)
-  min-tier: 4
+  # Mindeststufe der Pyramide für alle Effekte (0 bis 4). Zusätzlich hat jeder Effekt seine eigene in effects.yml.
+  min-tier: 1
   # Nötiges Erfahrungslevel. Es wird nicht verbraucht. 0 = egal
-  min-xp-level: 30
-  # Wie viele verschiedene Effekte Spieler pro Beacon aktivieren dürfen
+  min-xp-level: 0
+  # Wie viele verschiedene Effekte Spieler pro Beacon aktivieren dürfen. Beim normalen Beacon sind es auch 2.
   max-effects-per-beacon: 2
   # Erlaubte Welten, zum Beispiel [world, world_nether]. Leer = alle
   worlds: []
 
-# Bezahlung ist freiwillig. Preis und Item stehen bei jedem Effekt in effects.yml.
+# Preis und Item stehen bei jedem Effekt in effects.yml. Wer Stufen überspringt, bezahlt sie alle mit.
 payment:
-  enabled: false
+  # false: alles ist kostenlos
+  enabled: true
+  # Gilt für Effekte ohne eigene Preise je Stufe.
   # fixed: jede Stufe kostet gleich viel. linear: 16, 32, 48. double: 16, 32, 64
   growth: linear
   # Operatoren zahlen nichts
-  operators-free: true
+  operators-free: false
   # So viel Prozent der bezahlten Items gibt es beim Entfernen, Abbauen oder Explodieren zurück.
   refund-percent: 100
 
@@ -42,16 +45,30 @@ range:
 effect:
   # So lange wirkt ein Effekt nach dem Verlassen. Unter 15 flackert Nachtsicht.
   duration-seconds: 15
-  particles: true
+  # Die kleinen Blasen um den Spieler
+  particles: false
   # false: wirkt auch, wenn Blöcke den Strahl verdecken
   need-free-sky: true
   # Dürfen Raketen beim Gleiten ohne Elytra nach oben ziehen?
-  glide-rockets: false
+  glide-rockets: true
 
 # Bestätigungen im Chat wie "Eile ist jetzt auf Stufe 2". Sieht immer nur der Spieler selbst.
 # Gründe für eine Ablehnung kommen unabhängig davon.
 notify:
   confirmations: false
+
+menu:
+  # Oberfläche im Stil des Original-Beacons. Die Bilder dafür schickt das Plugin beim Beitreten, der Spieler klickt nur auf Ja.
+  # Mit Bedrock geht das nicht, dort erscheint dieselbe Aufteilung als einfaches Kistenmenü.
+  pack: true
+  # true: wer die Bilder ablehnt, kommt nicht auf den Server. Sind sie gerade nicht erreichbar, lässt das Plugin trotzdem alle hinein.
+  # false: wer ablehnt, bekommt das einfache Kistenmenü
+  pack-required: true
+  # Leer: von GitHub. Sonst eine eigene Adresse, unter der dieselbe BeaconPlus-Oberflaeche.zip liegt.
+  pack-url: ""
+  # Das Menü von BeaconPlus ersetzt das normale Beacon-Menü für alle, die es benutzen dürfen.
+  # true: Schleichen und Rechtsklick mit leerer Hand öffnet das normale Menü trotzdem
+  keep-vanilla: false
 
 # Holt beim Start die neueste Version von GitHub. Aktiv wird sie beim nächsten Neustart.
 update:
@@ -64,18 +81,39 @@ messages:
   menu-title: "Beacon-Effekte"
   level: "&7Stufe %level% von %max%"
   cost: "&7Kosten: &f%amount%x %item%"
-  buy: "&aLinksklick zum Aktivieren"
-  upgrade: "&aLinksklick zum Aufwerten"
+  cost-sum: "&7Darin sind Stufe %from% bis %to% enthalten"
+  select: "&eKlicken zum Auswählen"
   remove: "&cRechtsklick zum Entfernen"
   maxed: "&6Höchste Stufe erreicht"
   range-name: "&bReichweite"
   range-info: "&7Aktuell %blocks% Blöcke"
+  title-effects: "Effekte"
+  title-level: "Stufe"
+  # Der Strich | trennt die beiden Zeilen.
+  choose: "Wähle links|einen Effekt"
+  blocks: "%blocks% Blöcke"
+  fly-height: "bis %blocks% Blöcke hoch"
+  confirm: "&aBestätigen"
+  confirm-nothing: "&7Wähle zuerst einen Effekt und eine Stufe"
+  close: "&cSchließen"
+  page-back: "&eVorherige Seite"
+  page-next: "&eNächste Seite"
+  owned: "&7Schon aktiv"
+  needs-tier: "&cBraucht Pyramide Stufe %tier%"
+  pack-prompt: "BeaconPlus lädt ein paar kleine Bilder für das Beacon-Menü."
+  pack-declined: "Dein Spiel lehnt die Bilder für das Beacon-Menü ab, deshalb siehst du nur das einfache Menü. Zum Ändern: Server in der Serverliste bearbeiten und die Ressourcenpakete auf Aktiviert stellen."
   bought: "&a%name%&a ist jetzt auf Stufe %level%."
   removed: "&e%name%&e entfernt."
   too-expensive: "&cDir fehlen Items: %amount%x %item%."
   no-permission: "&cDafür hast du kein Recht."
   wrong-world: "&cIn dieser Welt ist das nicht erlaubt."
-  not-owner: "&cDieser Beacon gehört jemand anderem."
+  not-owner: "&cDieser Beacon gehört jemand anderem. Der Besitzer kann dich mit der Tür in seinem Menü freigeben."
+  share: "&eAndere Spieler an diesem Beacon"
+  share-on: "&aDürfen Effekte ändern"
+  share-off: "&cDürfen nur ansehen"
+  share-refund: "&7Wer etwas entfernt, bekommt die Items zurück"
+  share-owner: "&7Besitzer: &f%owner%"
+  share-click: "&eKlicken zum Umschalten"
   tier-too-low: "&cDie Pyramide braucht mindestens Stufe %tier% und freien Himmel über dem Beacon."
   xp-too-low: "&cDu brauchst mindestens Erfahrungslevel %level%."
   too-many-effects: "&cAn diesem Beacon sind höchstens %max% Effekte erlaubt."

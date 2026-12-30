@@ -30,7 +30,10 @@ final class BeaconStore {
 
     /** Was an einem Beacon eingestellt ist. */
     static final class Entry {
-        final UUID owner;
+        /** Wer hier zuerst etwas aktiviert hat. Null, solange nur ein Operator den Bereich eingestellt hat. */
+        UUID owner;
+        /** Hat der Besitzer andere Spieler freigegeben? */
+        boolean shared;
         /** Kennung des Effekts und seine Stufe. */
         final Map<String, Integer> effects = new LinkedHashMap<>();
         /** Bezahlte Items je Effekt-Kennung. Die Reichweite steht unter RANGE. */
@@ -39,10 +42,6 @@ final class BeaconStore {
         int range;
         /** Vom Operator festgelegter Bereich in Blöcken, 0 heißt automatisch. */
         int radius;
-
-        Entry(UUID owner) {
-            this.owner = owner;
-        }
     }
 
     /** Kann mit keiner Effekt-Kennung zusammenfallen, dort ist # verboten. */
@@ -64,7 +63,9 @@ final class BeaconStore {
         yaml.load(file);
         for (Map<?, ?> m : yaml.getMapList("beacons")) {
             try {
-                Entry e = new Entry(UUID.fromString((String) m.get("owner")));
+                Entry e = new Entry();
+                if (m.get("owner") instanceof String owner) e.owner = UUID.fromString(owner);
+                e.shared = Boolean.TRUE.equals(m.get("shared"));
                 e.range = (Integer) m.get("range");
                 if (m.get("radius") instanceof Integer r) e.radius = r;
                 ((Map<?, ?>) m.get("effects")).forEach((k, v) -> e.effects.put(k.toString(), (Integer) v));
@@ -89,7 +90,8 @@ final class BeaconStore {
             m.put("x", pos.x());
             m.put("y", pos.y());
             m.put("z", pos.z());
-            m.put("owner", e.owner.toString());
+            if (e.owner != null) m.put("owner", e.owner.toString());
+            m.put("shared", e.shared);
             m.put("range", e.range);
             m.put("radius", e.radius);
             m.put("effects", new LinkedHashMap<>(e.effects));

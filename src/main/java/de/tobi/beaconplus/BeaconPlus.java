@@ -38,8 +38,9 @@ import org.bukkit.potion.PotionEffectType;
  * <p>So hängen die Klassen zusammen:
  * <ul>
  *   <li>{@code BeaconPlus}: Start, Config, Befehle und der Takt, der die Effekte verteilt</li>
- *   <li>{@link BeaconMenu}: das Menü am Beacon (Schleichen und Rechtsklick)</li>
+ *   <li>{@link BeaconMenu}: das Menü am Beacon</li>
  *   <li>{@link SettingsMenu}: das Einstellungsmenü für Operatoren</li>
+ *   <li>{@link Page}: zeichnet beide Menüs, {@link Pack}: schickt den Spielern die Bilder dafür</li>
  *   <li>{@link Setting}: Liste aller Einstellungen mit ihren erlaubten Werten</li>
  *   <li>{@link Specials}: Effekte, die es in Minecraft nicht gibt, zum Beispiel Gleiten</li>
  *   <li>{@link BeaconStore}: speichert in beacons.yml, was an welchem Beacon aktiv ist</li>
@@ -52,13 +53,24 @@ public final class BeaconPlus extends JavaPlugin {
 
     /**
      * Ein Eintrag aus effects.yml, fertig geprüft. Genau eins von type und special ist gesetzt:
-     * type bei Effekten aus Minecraft, special bei denen von BeaconPlus.
+     * type bei Effekten aus Minecraft, special bei denen von BeaconPlus. icon ist null, solange der Operator keins gewählt hat.
      */
     record Effect(String id, String name, PotionEffectType type, Special special, Material icon, int maxLevel, Material item, int baseCost,
-            boolean enabled, boolean players, int minTier) {
+            boolean enabled, boolean players, int minTier, List<Integer> heights, List<Integer> prices) {
 
         String typeName() {
             return special != null ? special.key() : type.getKey().getKey();
+        }
+
+        /** Flughöhe in Blöcken über dem Beacon. Fehlt eine Angabe, kommen je Stufe 10 dazu. */
+        int height(int level) {
+            if (level <= heights.size()) return heights.get(level - 1);
+            return (heights.isEmpty() ? 0 : heights.getLast()) + 10 * (level - heights.size());
+        }
+
+        /** Preis nur für diese Stufe. Hat der Operator keinen eigenen festgelegt, wächst er aus dem Grundpreis. */
+        int cost(int level, String growth) {
+            return level <= prices.size() ? prices.get(level - 1) : Setting.costFor(baseCost, level, growth);
         }
     }
 
@@ -71,6 +83,7 @@ public final class BeaconPlus extends JavaPlugin {
     /** Geprüfte Werte aus config.yml, Schlüssel ist der Pfad. */
     private final Map<String, Object> values = new HashMap<>();
     SettingsMenu settingsMenu;
+    Pack pack;
     private Specials specials;
     private File effectsFile;
     private boolean configBroken;
@@ -102,8 +115,11 @@ public final class BeaconPlus extends JavaPlugin {
         getLogger().info(effects.size() + " Effekte geladen, " + store.beacons.size() + " Beacons gespeichert.");
         settingsMenu = new SettingsMenu(this);
         specials = new Specials(this);
+        pack = new Pack(this);
+        pack.refresh();
         getServer().getPluginManager().registerEvents(specials, this);
-        getServer().getPluginManager().registerEvents(settingsMenu, this);
+        getServer().getPluginManager().registerEvents(pack, this);
+        getServer().getPluginManager().registerEvents(new Page.Clicks(this), this);
         getServer().getPluginManager().registerEvents(new BeaconMenu(this), this);
         // Der Herzschlag des Plugins.
         getServer().getScheduler().runTaskTimer(this, this::applyEffects, TICK_INTERVAL, TICK_INTERVAL);
@@ -157,9 +173,6 @@ public final class BeaconPlus extends JavaPlugin {
         } catch (IOException | InvalidConfigurationException ex) {
             problems.add("effects.yml ist fehlerhaft, die bisherigen Effekte gelten weiter: " + ex.getMessage());
         }
-        if (effects.size() > BeaconMenu.MAX_EFFECTS) {
-            problems.add("Das Menü zeigt nur die ersten " + BeaconMenu.MAX_EFFECTS + " Effekte.");
-        }
         problems.forEach(getLogger()::warning);
         return problems;
     }
@@ -171,14 +184,19 @@ public final class BeaconPlus extends JavaPlugin {
         String type = s.getString("type", "").toLowerCase(Locale.ROOT);
         Special special = Special.byKey(type);
         return new Effect(id, s.getString("name", id), special != null ? null : effectType(type), special,
-                (Material) effectValue(s, "icon"), (Integer) effectValue(s, "max-level"), (Material) effectValue(s, "item"),
+                s.contains("icon") ? (Material) effectValue(s, "icon") : null, (Integer) effectValue(s, "max-level"), (Material) effectValue(s, "item"),
                 (Integer) effectValue(s, "base-cost"), (Boolean) effectValue(s, "enabled"), (Boolean) effectValue(s, "players"),
-                (Integer) effectValue(s, "min-tier"));
+                (Integer) effectValue(s, "min-tier"), list(s, "heights"), list(s, "prices"));
+    }
+
+    @SuppressWarnings("unchecked") // Kind.LIST liefert immer eine Liste von Zahlen
+    private static List<Integer> list(ConfigurationSection s, String key) {
+        return (List<Integer>) effectValue(s, key);
     }
 
     /** Gilt für alles, was bei einem Effekt in der Datei fehlt. */
-    private static final Map<String, String> EFFECT_DEFAULTS = Map.of("icon", "POTION", "max-level", "1", "item", "DIAMOND",
-            "base-cost", "16", "enabled", "true", "players", "true", "min-tier", "1");
+    private static final Map<String, String> EFFECT_DEFAULTS = Map.of("max-level", "1", "item", "DIAMOND",
+            "base-cost", "16", "enabled", "true", "players", "true", "min-tier", "1", "heights", "", "prices", "");
 
     private static Object effectValue(ConfigurationSection s, String key) {
         return Setting.find(Setting.EFFECT, key).parse(s.getString(key, EFFECT_DEFAULTS.get(key)));
@@ -202,6 +220,11 @@ public final class BeaconPlus extends JavaPlugin {
         return (Integer) values.get(path);
     }
 
+    /** Wie Preise ohne eigene Angabe mit der Stufe steigen. */
+    String growth() {
+        return (String) values.get("payment.growth");
+    }
+
     Object value(String path) {
         return values.get(path);
     }
@@ -213,6 +236,7 @@ public final class BeaconPlus extends JavaPlugin {
         getConfig().set(s.path(), Setting.toConfig(value));
         saveConfig();
         values.put(s.path(), value);
+        if (s.path().equals("menu.pack")) pack.refresh();
     }
 
     // Die drei Änderungen an effects.yml: Datei laden, ändern, prüfen und erst dann speichern.
@@ -233,7 +257,7 @@ public final class BeaconPlus extends JavaPlugin {
         s.set("type", type.toLowerCase(Locale.ROOT));
         s.set("max-level", maxLevel);
         EFFECT_DEFAULTS.forEach((k, v) -> {
-            if (!s.contains(k)) s.set(k, Setting.toConfig(Setting.find(Setting.EFFECT, k).parse(v)));
+            if (!s.contains(k) && !v.isEmpty()) s.set(k, Setting.toConfig(Setting.find(Setting.EFFECT, k).parse(v)));
         });
         readEffect(id, s);
         yaml.save(effectsFile);
@@ -284,17 +308,16 @@ public final class BeaconPlus extends JavaPlugin {
             if (tier == 0) continue;
             int ticks = num("effect.duration-seconds") * 20;
             boolean particles = flag("effect.particles");
-            double range = range(tier, entry);
+            double range = range(tier, entry.range, entry);
             for (Player p : world.getPlayers()) {
-                // + 0,5, weil die Mitte des Blocks zählt und nicht seine Ecke.
-                Location l = p.getLocation();
-                if (!inRange(l.getX() - pos.x() - 0.5, l.getY() - pos.y(), l.getZ() - pos.z() - 0.5, range)) continue;
+                if (!inRange(p.getLocation(), pos, range)) continue;
                 entry.effects.forEach((id, level) -> {
                     Effect e = effects.get(id);
                     if (e != null && e.enabled() && tier >= e.minTier()) {
                         // Senkt der Operator später die höchste Stufe, gilt die neue Grenze auch für alte Käufe.
                         int strength = Math.min(level, e.maxLevel());
-                        if (e.special() != null) specials.give(p, e.special(), strength, ticks);
+                        if (e.special() == Special.FLY) specials.allowFlight(p, pos, range, pos.y() + 1 + e.height(strength), ticks);
+                        else if (e.special() != null) specials.give(p, e.special(), strength, ticks);
                         else p.addPotionEffect(new PotionEffect(e.type(), ticks, strength - 1, true, particles, true));
                     }
                 });
@@ -318,10 +341,14 @@ public final class BeaconPlus extends JavaPlugin {
     }
 
     /** Vom Operator fest eingestellter Bereich, sonst aus Pyramide und Aufwertung berechnet. */
-    double range(int tier, BeaconStore.Entry entry) {
+    double range(int tier, int rangeLevel, BeaconStore.Entry entry) {
         if (entry != null && entry.radius > 0) return entry.radius;
-        int rangeLevel = entry == null ? 0 : entry.range;
         return num("range.base") + num("range.per-tier") * tier + (double) rangeLevel * num("range.blocks-per-level");
+    }
+
+    static boolean inRange(Location l, BeaconStore.Pos pos, double range) {
+        // + 0,5, weil die Mitte des Blocks zählt und nicht seine Ecke.
+        return inRange(l.getX() - pos.x() - 0.5, l.getY() - pos.y(), l.getZ() - pos.z() - 0.5, range);
     }
 
     /** Wie im Original: Quadrat um den Beacon, nach unten begrenzt, nach oben offen. */
