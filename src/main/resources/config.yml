@@ -1,0 +1,81 @@
+# BeaconPlus
+# Am einfachsten im Spiel ändern: /beaconplus öffnet das Einstellungsmenü (nur Operatoren).
+# Nach Änderungen in dieser Datei: /beaconplus reload
+# Die Effekte selbst stehen in effects.yml.
+
+# Bedingungen für Spieler. Operatoren (Recht beaconplus.admin) sind davon ausgenommen.
+players:
+  # false: nur Operatoren und Spieler mit dem Recht beaconplus.use
+  # true: alle Spieler, solange sie die Bedingungen erfüllen
+  enabled: false
+  # Besitzer ist, wer an dem Beacon zuerst etwas aktiviert.
+  only-own-beacon: true
+  # Mindeststufe der Pyramide (0 bis 4)
+  min-tier: 4
+  # Nötiges Erfahrungslevel. Es wird nicht verbraucht. 0 = egal
+  min-xp-level: 30
+  # Wie viele verschiedene Effekte Spieler pro Beacon aktivieren dürfen
+  max-effects-per-beacon: 2
+  # Erlaubte Welten, zum Beispiel [world, world_nether]. Leer = alle
+  worlds: []
+
+# Bezahlung ist freiwillig. Preis und Item stehen bei jedem Effekt in effects.yml.
+payment:
+  enabled: false
+  # fixed: jede Stufe kostet gleich viel. linear: 16, 32, 48. double: 16, 32, 64
+  growth: linear
+  # Operatoren zahlen nichts
+  operators-free: true
+  # So viel Prozent der bezahlten Items gibt es beim Entfernen, Abbauen oder Explodieren zurück.
+  refund-percent: 100
+
+# Reichweite in Blöcken. Gilt nur für BeaconPlus-Effekte, nicht für die normalen.
+range:
+  base: 10
+  per-tier: 10
+  # Aufwertung im Beacon-Menü. max-level 0 schaltet sie ab.
+  max-level: 3
+  blocks-per-level: 10
+  item: DIAMOND
+  base-cost: 16
+
+effect:
+  # So lange wirkt ein Effekt nach dem Verlassen. Unter 15 flackert Nachtsicht.
+  duration-seconds: 15
+  particles: true
+  # false: wirkt auch, wenn Blöcke den Strahl verdecken
+  need-free-sky: true
+  # Dürfen Raketen beim Gleiten ohne Elytra nach oben ziehen?
+  glide-rockets: false
+
+# Bestätigungen im Chat wie "Eile ist jetzt auf Stufe 2". Sieht immer nur der Spieler selbst.
+# Gründe für eine Ablehnung kommen unabhängig davon.
+notify:
+  confirmations: false
+
+# Holt beim Start die neueste Version von GitHub. Aktiv wird sie beim nächsten Neustart.
+update:
+  auto: true
+  repo: "Tobidervogel/BeaconPlus"
+
+# Texte für Spieler. Farben mit & (zum Beispiel &a für Grün).
+messages:
+  prefix: "&b[BeaconPlus]&r "
+  menu-title: "Beacon-Effekte"
+  level: "&7Stufe %level% von %max%"
+  cost: "&7Kosten: &f%amount%x %item%"
+  buy: "&aLinksklick zum Aktivieren"
+  upgrade: "&aLinksklick zum Aufwerten"
+  remove: "&cRechtsklick zum Entfernen"
+  maxed: "&6Höchste Stufe erreicht"
+  range-name: "&bReichweite"
+  range-info: "&7Aktuell %blocks% Blöcke"
+  bought: "&a%name%&a ist jetzt auf Stufe %level%."
+  removed: "&e%name%&e entfernt."
+  too-expensive: "&cDir fehlen Items: %amount%x %item%."
+  no-permission: "&cDafür hast du kein Recht."
+  wrong-world: "&cIn dieser Welt ist das nicht erlaubt."
+  not-owner: "&cDieser Beacon gehört jemand anderem."
+  tier-too-low: "&cDie Pyramide braucht mindestens Stufe %tier% und freien Himmel über dem Beacon."
+  xp-too-low: "&cDu brauchst mindestens Erfahrungslevel %level%."
+  too-many-effects: "&cAn diesem Beacon sind höchstens %max% Effekte erlaubt."

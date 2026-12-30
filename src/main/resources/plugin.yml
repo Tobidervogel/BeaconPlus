@@ -1,0 +1,17 @@
+name: BeaconPlus
+version: "${version}"
+main: de.tobi.beaconplus.BeaconPlus
+api-version: "26.3"
+description: Eigene Beacon-Effekte per Config, im Spiel aufwertbar
+commands:
+  beaconplus:
+    description: BeaconPlus verwalten
+    aliases: [bp]
+    permission: beaconplus.admin
+permissions:
+  beaconplus.admin:
+    description: Alles verwalten, ohne Kosten und Bedingungen
+    default: op
+  beaconplus.use:
+    description: Eigene Effekte am Beacon kaufen (Bedingungen und Kosten gelten)
+    default: op

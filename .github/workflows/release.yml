@@ -1,0 +1,38 @@
+# Tag v1.2.3 pushen: baut, signiert und legt eine VORABVERSION an (Test-Build, kein Server lädt sie automatisch).
+# Freigeben: auf GitHub das Release bearbeiten, Haken bei "Set as a pre-release" entfernen
+# und "Set as the latest release" setzen. Erst dann aktualisieren sich die Server.
+name: Test-Build
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Die beiden Secrets liegen in dieser Umgebung. Dort lässt sich auch eine Freigabe von Hand verlangen.
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Tag muss zur Version in build.gradle.kts passen
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" build.gradle.kts
+      - name: Schlüssel bereitlegen
+        env:
+          KEYSTORE: ${{ secrets.BEACONPLUS_KEYSTORE }}
+          PASSWORD: ${{ secrets.BEACONPLUS_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p ~/.beaconplus
+          printf '%s' "$KEYSTORE" | base64 -d > ~/.beaconplus/signing.p12
+          printf '%s' "$PASSWORD" > ~/.beaconplus/password.txt
+      - run: bash ./gradlew build
+      - name: Schlüssel löschen
+        if: always()
+        run: rm -rf ~/.beaconplus
+      - run: gh release create "$GITHUB_REF_NAME" "build/libs/BeaconPlus-${GITHUB_REF_NAME#v}.jar" --prerelease --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
