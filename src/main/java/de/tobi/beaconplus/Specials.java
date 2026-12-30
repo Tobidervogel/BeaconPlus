@@ -30,6 +30,7 @@ import org.bukkit.util.Vector;
 /** Effekte, die es in Minecraft nicht gibt. In effects.yml heißen sie beaconplus:glide und so weiter. */
 final class Specials implements Listener {
 
+    /** Die Spezialeffekte mit Name, Symbol und Erklärung fürs Menü. */
     enum Special {
         GLIDE("Gleiten", Material.ELYTRA, "In der Luft Springen drücken: gleiten ohne Elytra"),
         LAUNCH("Abheben", Material.WIND_CHARGE, "Schleichen und Springen schleudert dich hoch"),
@@ -58,18 +59,24 @@ final class Specials implements Listener {
         }
     }
 
+    /** Alle 5 Ticks wird geprüft, also viermal pro Sekunde. */
     private static final int STEP = 5;
 
+    /** Ein laufender Effekt: seine Stufe und der Tick, an dem er endet. */
     private record Active(int level, long until) {}
 
     private final BeaconPlus plugin;
     /** Bleibt auch nach einem Absturz beim Spieler, damit Fliegen nicht für immer erlaubt bleibt. */
     private final NamespacedKey flyMark;
+    /** Welche Spezialeffekte gerade bei wem laufen. */
     private final Map<UUID, Map<Special, Active>> active = new HashMap<>();
+    /** Wer gerade durch dieses Plugin gleitet. Echte Elytren stehen hier nicht. */
     private final Set<UUID> gliding = new HashSet<>();
     /** Nächster Sturz tut nicht weh: der Effekt hat den Spieler erst in die Luft gebracht. */
     private final Set<UUID> softLanding = new HashSet<>();
+    /** Wer die Sprungtaste gedrückt hält. Nur ein neuer Druck zählt, Festhalten nicht. */
     private final Set<UUID> jumpHeld = new HashSet<>();
+    /** Eigener Zähler in Ticks. Die Uhrzeit wäre falsch, wenn der Server stockt. */
     private long now;
 
     Specials(BeaconPlus plugin) {
@@ -79,6 +86,7 @@ final class Specials implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin, this::step, STEP, STEP);
     }
 
+    /** Kommt alle vier Sekunden vom Beacon und verlängert den Effekt. */
     void give(Player p, Special s, int level, int ticks) {
         Map<Special, Active> mine = active.computeIfAbsent(p.getUniqueId(), k -> new EnumMap<>(Special.class));
         // Mehrere Beacons: die stärkste laufende Stufe gewinnt.
@@ -89,11 +97,13 @@ final class Specials implements Listener {
         }
     }
 
+    /** Stufe des laufenden Effekts, 0 heißt nicht aktiv. */
     private int level(Player p, Special s) {
         Active a = active.getOrDefault(p.getUniqueId(), Map.of()).get(s);
         return a == null || a.until() <= now ? 0 : a.level();
     }
 
+    /** Räumt auf: beendet Fliegen und Gleiten, wenn der Effekt abgelaufen oder der Spieler gelandet ist. */
     private void step() {
         now += STEP;
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -116,6 +126,7 @@ final class Specials implements Listener {
         });
     }
 
+    /** Kreativ und Zuschauer fliegen sowieso, die fasst das Plugin nicht an. */
     private static boolean canFly(Player p) {
         return p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE;
     }
@@ -133,6 +144,7 @@ final class Specials implements Listener {
     /** Verlässt sich nicht auf den Client: ein manipulierter Client könnte die Landung verschweigen. */
     private static boolean grounded(Player p) {
         if (p.isOnGround() || p.isInWater() || p.isInsideVehicle()) return true;
+        // Ein Spieler ist 0,6 Blöcke breit. Geprüft werden die vier Ecken seiner Füße, knapp darunter.
         Location l = p.getLocation();
         for (double dx : new double[] {-0.29, 0.29}) {
             for (double dz : new double[] {-0.29, 0.29}) {
@@ -142,6 +154,7 @@ final class Specials implements Listener {
         return false;
     }
 
+    /** Sprungtaste: am Boden mit Schleichen schleudert sie hoch (Abheben), in der Luft startet sie das Gleiten. */
     @EventHandler
     public void onInput(PlayerInputEvent event) {
         Player p = event.getPlayer();
@@ -170,6 +183,7 @@ final class Specials implements Listener {
         if (!event.isGliding() && gliding.contains(event.getEntity().getUniqueId())) event.setCancelled(true);
     }
 
+    /** Raketen würden beim Gleiten nach oben ziehen. Ob das erlaubt ist, entscheidet der Operator. */
     @EventHandler
     public void onRocket(PlayerInteractEvent event) {
         if (event.getItem() == null || event.getItem().getType() != Material.FIREWORK_ROCKET) return;
@@ -178,12 +192,14 @@ final class Specials implements Listener {
         }
     }
 
+    /** Kein Fallschaden, entweder durch den Effekt selbst oder weil Gleiten, Fliegen oder Abheben den Sturz verursacht hat. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onFall(EntityDamageEvent event) {
         if (event.getCause() != EntityDamageEvent.DamageCause.FALL || !(event.getEntity() instanceof Player p)) return;
         if (softLanding.remove(p.getUniqueId()) || level(p, Special.NO_FALL) > 0) event.setCancelled(true);
     }
 
+    /** Nur das Sinken wird verhindert, Essen füllt die Leiste weiter auf. */
     @EventHandler(ignoreCancelled = true)
     public void onHunger(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player p && event.getFoodLevel() < p.getFoodLevel() && level(p, Special.NO_HUNGER) > 0) {
@@ -191,11 +207,13 @@ final class Specials implements Listener {
         }
     }
 
+    /** Stufe 1 verdoppelt, Stufe 2 verdreifacht und so weiter. */
     @EventHandler
     public void onExp(PlayerExpChangeEvent event) {
         if (event.getAmount() > 0) event.setAmount(event.getAmount() * (1 + level(event.getPlayer(), Special.MORE_XP)));
     }
 
+    /** Nach einem Absturz des Servers konnte niemand das Fliegen zurücknehmen, das passiert dann hier. */
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         revokeFlight(event.getPlayer());

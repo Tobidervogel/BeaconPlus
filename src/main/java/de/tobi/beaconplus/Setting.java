@@ -8,12 +8,15 @@ import org.bukkit.event.inventory.ClickType;
 /** Eine Einstellung. Config, Menü und Befehl benutzen dieselbe Liste und damit dieselben Grenzen. */
 record Setting(String path, Kind kind, int min, int max, Material icon, String label, String hint) {
 
+    /** Art des Werts: Schalter, Zahl, Item oder Preisverlauf. Davon hängt ab, was ein Klick im Menü macht. */
     enum Kind { BOOL, INT, ITEM, GROWTH }
 
+    /** Preis je Stufe: immer gleich, gleichmäßig steigend oder jedes Mal doppelt. */
     static final List<String> GROWTH = List.of("fixed", "linear", "double");
     /** Mehr passt nicht in ein Inventar: 36 Felder mit je 64 Stück. */
     static final int MAX_COST = 36 * 64;
 
+    /** Einstellungen aus config.yml. Jede innere Liste ist eine Reihe im Menü. Eine neue Zeile hier reicht für Menü und Befehl. */
     static final List<List<Setting>> SERVER = List.of(
             List.of(bool("players.enabled", Material.PLAYER_HEAD, "Alle Spieler dürfen Effekte aktivieren", "Aus: nur Operatoren und Recht beaconplus.use"),
                     bool("players.only-own-beacon", Material.OAK_DOOR, "Nur am eigenen Beacon", "Besitzer ist, wer dort zuerst etwas aktiviert"),
@@ -37,6 +40,7 @@ record Setting(String path, Kind kind, int min, int max, Material icon, String l
             List.of(bool("update.auto", Material.REPEATER, "Beim Start nach Updates suchen", "Aktiv werden sie beim nächsten Neustart"),
                     bool("notify.confirmations", Material.BELL, "Bestätigungen im Chat", "Sieht immer nur der Spieler selbst, nie der ganze Server")));
 
+    /** Einstellungen, die jeder Effekt in effects.yml für sich hat. */
     static final List<Setting> EFFECT = List.of(
             bool("enabled", Material.LEVER, "Eingeschaltet", "Aus: wirkt nicht und fehlt im Menü"),
             bool("players", Material.PLAYER_HEAD, "Auch für Spieler", "Aus: nur Operatoren können ihn aktivieren"),
@@ -46,6 +50,7 @@ record Setting(String path, Kind kind, int min, int max, Material icon, String l
             num("base-cost", 0, MAX_COST, Material.GOLD_NUGGET, "Preis", "Grundpreis für Stufe 1, 0 heißt kostenlos"),
             item("icon", "Symbol im Menü", "Nur Aussehen"));
 
+    // Kurzschreibweisen, damit die Listen oben lesbar bleiben.
     private static Setting bool(String path, Material icon, String label, String hint) {
         return new Setting(path, Kind.BOOL, 0, 1, icon, label, hint);
     }
@@ -58,6 +63,7 @@ record Setting(String path, Kind kind, int min, int max, Material icon, String l
         return new Setting(path, Kind.ITEM, 0, 0, Material.CHEST, label, hint);
     }
 
+    /** Sucht eine Einstellung nach ihrem Pfad, zum Beispiel range.base. */
     static Setting find(List<Setting> list, String path) {
         return list.stream().filter(s -> s.path.equalsIgnoreCase(path)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unbekannte Einstellung \"" + path + "\""));
@@ -102,6 +108,7 @@ record Setting(String path, Kind kind, int min, int max, Material icon, String l
         };
     }
 
+    /** So steht der Wert im Menü. */
     String show(Object value) {
         return switch (kind) {
             case BOOL -> (Boolean) value ? "An" : "Aus";
@@ -124,6 +131,7 @@ record Setting(String path, Kind kind, int min, int max, Material icon, String l
         return pretty(m.name());
     }
 
+    /** Macht aus GOLDEN_CARROT ein lesbares "Golden carrot". */
     static String pretty(String key) {
         String s = key.toLowerCase(Locale.ROOT).replace('_', ' ');
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);

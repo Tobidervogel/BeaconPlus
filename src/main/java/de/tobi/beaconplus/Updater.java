@@ -27,6 +27,7 @@ final class Updater {
         if (!repo.matches("[\\w.-]+/[\\w.-]+")) throw new IOException("update.repo muss \"Name/Repo\" sein");
         try (HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(Duration.ofSeconds(10)).build()) {
+            // Schritt 1: GitHub fragen, welche Version die neueste ist.
             HttpResponse<String> answer = http.send(request(api + "/repos/" + repo + "/releases/latest"), HttpResponse.BodyHandlers.ofString());
             if (answer.statusCode() == 404) throw new IOException("kein Release unter github.com/" + repo + " gefunden");
             if (answer.statusCode() != 200) throw new IOException("GitHub antwortet mit " + answer.statusCode());
@@ -37,6 +38,7 @@ final class Updater {
             String version = release.get("tag_name").getAsString().replaceFirst("^v", "");
             if (!isNewer(version, current)) return null;
 
+            // Schritt 2: die Jar im Release suchen und laden.
             for (JsonElement el : release.getAsJsonArray("assets")) {
                 JsonObject asset = el.getAsJsonObject();
                 if (!asset.get("name").getAsString().endsWith(".jar")) continue;
@@ -46,6 +48,7 @@ final class Updater {
                 HttpResponse<byte[]> jar = http.send(request(url), HttpResponse.BodyHandlers.ofByteArray());
                 if (jar.statusCode() != 200) throw new IOException("Download antwortet mit " + jar.statusCode());
 
+                // Schritt 3: erst daneben ablegen und prüfen, dann in den Update-Ordner schieben.
                 Files.createDirectories(target.getParent());
                 Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
                 try {
@@ -62,10 +65,12 @@ final class Updater {
         }
     }
 
+    /** Eine Anfrage mit Zeitlimit. GitHub verlangt einen User-Agent, mehr als den Namen des Plugins erfährt es nicht. */
     private static HttpRequest request(String url) {
         return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("User-Agent", "BeaconPlus").build();
     }
 
+    /** SHA-256 als Text: eine Prüfsumme, die sich bei jeder kleinsten Änderung völlig ändert. */
     static String sha256(byte[] data) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));

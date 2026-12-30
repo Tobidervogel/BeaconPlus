@@ -21,17 +21,21 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Aufgewertete Beacons, gespeichert in beacons.yml. */
 final class BeaconStore {
 
+    /** Wo ein Beacon steht. Dient als Schlüssel, deshalb der Name der Welt und nicht das Welt-Objekt. */
     record Pos(String world, int x, int y, int z) {
         static Pos of(Block b) {
             return new Pos(b.getWorld().getName(), b.getX(), b.getY(), b.getZ());
         }
     }
 
+    /** Was an einem Beacon eingestellt ist. */
     static final class Entry {
         final UUID owner;
+        /** Kennung des Effekts und seine Stufe. */
         final Map<String, Integer> effects = new LinkedHashMap<>();
         /** Bezahlte Items je Effekt-Kennung. Die Reichweite steht unter RANGE. */
         final Map<String, Map<Material, Integer>> paid = new HashMap<>();
+        /** Gekaufte Aufwertungen der Reichweite, nicht Blöcke. */
         int range;
         /** Vom Operator festgelegter Bereich in Blöcken, 0 heißt automatisch. */
         int radius;
@@ -76,6 +80,7 @@ final class BeaconStore {
     }
 
     // ponytail: schreibt bei jeder Änderung die ganze Datei, ab einigen tausend Beacons lieber gebündelt speichern
+    /** Schreibt alle Beacons in beacons.yml. */
     void save() {
         List<Map<String, Object>> list = new ArrayList<>();
         beacons.forEach((pos, e) -> {

@@ -33,6 +33,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 /** Das Menü am Beacon: öffnen, kaufen, aufwerten. Dazu die Erstattung beim Abbau. */
 final class BeaconMenu implements Listener {
 
+    /** Fünf Reihen zu neun Feldern. Die sechste Reihe gehört den Knöpfen. */
     static final int MAX_EFFECTS = 45;
 
     /** Kennzeichnet unsere Inventare. effectIds hält fest, was beim Öffnen in welchem Feld lag. */
@@ -46,6 +47,7 @@ final class BeaconMenu implements Listener {
             this.effectIds = effectIds;
         }
 
+        // Die Knöpfe der untersten Reihe, vom Ende her gezählt: Mitte, ganz links, ganz rechts.
         int rangeSlot() {
             return inventory.getSize() - 5;
         }
@@ -77,6 +79,7 @@ final class BeaconMenu implements Listener {
         return Math.min(Setting.costFor(baseCost, level, (String) plugin.value("payment.growth")), 36 * item.getMaxStackSize());
     }
 
+    /** Öffnet das Menü. Ein Rechtsklick ohne Schleichen läuft hier durch und öffnet das normale Beacon-Menü. */
     // HIGHEST: WorldGuard und Co. haben dann schon entschieden.
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent event) {
@@ -92,10 +95,12 @@ final class BeaconMenu implements Listener {
         else open(p, block);
     }
 
+    /** Operatoren haben dieses Recht von Haus aus. */
     private static boolean isAdmin(Player p) {
         return p.hasPermission("beaconplus.admin");
     }
 
+    /** Darf dieser Spieler das Menü überhaupt öffnen? Die übrigen Bedingungen prüft denied. */
     private boolean mayUse(Player p) {
         return isAdmin(p) || p.hasPermission("beaconplus.use") || plugin.flag("players.enabled");
     }
@@ -122,6 +127,7 @@ final class BeaconMenu implements Listener {
         return e != null && e.enabled() && (e.players() || isAdmin(p));
     }
 
+    /** Baut das Menü auf. Es wächst mit der Zahl der Effekte, die dieser Spieler sehen darf. */
     private void open(Player p, Block block) {
         List<String> ids = plugin.effects.values().stream().filter(e -> available(p, e)).map(Effect::id).limit(MAX_EFFECTS).toList();
         Menu menu = new Menu(block, ids);
@@ -131,6 +137,7 @@ final class BeaconMenu implements Listener {
         p.openInventory(menu.inventory);
     }
 
+    /** Zeichnet alle Knöpfe neu, beim Öffnen und nach jedem Klick. */
     private void fill(Menu menu, Player p) {
         Entry entry = plugin.store.beacons.get(Pos.of(menu.block));
         for (int i = 0; i < menu.effectIds.size(); i++) {
@@ -153,6 +160,7 @@ final class BeaconMenu implements Listener {
         }
     }
 
+    /** Ein Knopf mit Stufe, Preis und Hinweisen. Was aktiv ist, glänzt wie ein verzaubertes Item. */
     private ItemStack button(Player p, Material icon, String name, List<String> info, int level, int max, Material item, int baseCost) {
         List<String> lore = new ArrayList<>(info);
         lore.add(plugin.msg("level", "level", level, "max", max));
@@ -173,11 +181,13 @@ final class BeaconMenu implements Listener {
         return stack;
     }
 
+    /** Verhindert, dass jemand Items in das Menü zieht oder die Knöpfe herausnimmt. */
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof Menu) event.setCancelled(true);
     }
 
+    /** Jeder Klick im Menü: Links kauft oder wertet auf, Rechts entfernt. */
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof Menu menu)) return;
@@ -206,6 +216,7 @@ final class BeaconMenu implements Listener {
         fill(menu, p);
     }
 
+    /** Stellt den Bereich dieses Beacons fest ein, 1 bis 500 Blöcke. 0 bedeutet wieder automatisch. */
     private void setRadius(Player p, Menu menu, ClickType click) {
         Pos pos = Pos.of(menu.block);
         Entry entry = plugin.store.beacons.getOrDefault(pos, new Entry(p.getUniqueId()));
@@ -229,6 +240,7 @@ final class BeaconMenu implements Listener {
         Entry old = plugin.store.beacons.get(pos);
         Entry entry = old != null ? old : new Entry(p.getUniqueId());
 
+        // Reichweite und Effekte kauft man auf dieselbe Weise, nur Preis und Grenze kommen woanders her.
         boolean isRange = slot == menu.rangeSlot();
         Effect e = slot < menu.effectIds.size() ? plugin.effects.get(menu.effectIds.get(slot)) : null;
         if (!isRange && !available(p, e)) return null;
@@ -243,6 +255,7 @@ final class BeaconMenu implements Listener {
             long active = entry.effects.keySet().stream().filter(plugin.effects::containsKey).count();
             if (active >= limit) return plugin.msg("too-many-effects", "max", limit);
         }
+        // Ab hier wird bezahlt. Was gezahlt wurde, merkt sich der Eintrag für die Erstattung.
         Material item = isRange ? (Material) plugin.value("range.item") : e.item();
         int cost = price(p, item, isRange ? plugin.num("range.base-cost") : e.baseCost(), level);
         if (cost > 0) {
@@ -274,6 +287,7 @@ final class BeaconMenu implements Listener {
         confirm(p, plugin.msg("removed", "name", isRange ? plugin.msg("range-name") : e.name()));
     }
 
+    /** Teilt eine Menge in Stapel auf, zum Beispiel 100 Diamanten in 64 und 36. */
     private static List<ItemStack> stacks(Material item, int amount) {
         List<ItemStack> out = new ArrayList<>();
         for (int left = amount; left > 0; left -= item.getMaxStackSize()) {
@@ -282,6 +296,8 @@ final class BeaconMenu implements Listener {
         return out;
     }
 
+    // Drei Wege, wie ein Beacon verschwindet: abgebaut, gesprengt durch TNT oder Creeper, gesprengt durch einen Block.
+    // MONITOR läuft als Letztes, der Abbau steht dann also wirklich fest.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         refund(List.of(event.getBlock()));
@@ -297,6 +313,7 @@ final class BeaconMenu implements Listener {
         refund(event.blockList());
     }
 
+    /** Der Beacon ist weg: Eintrag löschen und Bezahltes fallen lassen. */
     private void refund(List<Block> blocks) {
         for (Block b : blocks) {
             if (b.getType() != Material.BEACON) continue;
@@ -307,6 +324,7 @@ final class BeaconMenu implements Listener {
         }
     }
 
+    /** Lässt die Items fallen, gekürzt auf den eingestellten Anteil der Erstattung. */
     private void drop(Location at, Map<Material, Integer> paid) {
         paid.forEach((item, n) -> {
             for (ItemStack stack : stacks(item, (int) ((long) n * plugin.num("payment.refund-percent") / 100))) {

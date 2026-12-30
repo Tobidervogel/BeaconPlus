@@ -26,7 +26,7 @@ tasks.processResources {
     filesMatching("plugin.yml") { expand("version" to v) }
 }
 
-// Der Schlüssel liegt in ~/.beaconplus (bei GitHub kommt er aus den Secrets). Ohne ihn entsteht eine unsignierte Jar, und die startet nicht.
+// Unterschreibt die fertige Jar. Ohne den geheimen Schlüssel geht das nicht, und ohne Unterschrift startet das Plugin nicht.
 val keyDir = file(System.getProperty("user.home")).resolve(".beaconplus")
 val signJar by tasks.registering(Exec::class) {
     dependsOn(tasks.jar)
@@ -34,6 +34,9 @@ val signJar by tasks.registering(Exec::class) {
     commandLine(signer.asFile.path, "-keystore", keyDir.resolve("signing.p12").path, "-storepass:file", keyDir.resolve("password.txt").path,
         tasks.jar.get().archiveFile.get().asFile.path, "beaconplus")
     standardOutput = ByteArrayOutputStream()
+    doFirst {
+        if (!keyDir.resolve("signing.p12").exists()) throw GradleException("Der Schlüssel zum Signieren fehlt. Bitte die fertige Jar von der Release-Seite benutzen.")
+    }
 }
 tasks.assemble { dependsOn(signJar) }
 

@@ -32,6 +32,7 @@ import org.bukkit.potion.PotionEffectType;
 /** Einstellungsmenü für Operatoren: Server-Einstellungen, Effektliste, einzelner Effekt, neuer Effekt. */
 final class SettingsMenu implements Listener {
 
+    /** Was ein Klick auf ein Feld auslöst. */
     private interface Action {
         void run(ClickType click) throws IOException, InvalidConfigurationException;
     }
@@ -63,10 +64,12 @@ final class SettingsMenu implements Listener {
         }
     }
 
+    /** Wohin ein geänderter Wert gespeichert wird: config.yml oder effects.yml. */
     private interface Save {
         void save(Object value) throws IOException, InvalidConfigurationException;
     }
 
+    /** Beschriftung der Reihen, gleiche Reihenfolge wie in Setting.SERVER. */
     private static final String[] GROUPS = {"&bSpieler", "&bBezahlung", "&bReichweite", "&bWirkung", "&bSonstiges"};
 
     /** Die offiziellen deutschen Namen aus den Spieldateien. */
@@ -116,6 +119,7 @@ final class SettingsMenu implements Listener {
         this.plugin = plugin;
     }
 
+    /** Baut ein Item als Knopf: Symbol, Name und Beschreibung. */
     static ItemStack icon(Material material, String name, List<String> lore) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
@@ -130,6 +134,7 @@ final class SettingsMenu implements Listener {
         return ChatColor.translateAlternateColorCodes('&', s);
     }
 
+    /** Öffnet eine Seite. draw beschreibt, was darauf liegt, und wird bei jeder Änderung neu aufgerufen. */
     private void open(Player p, String title, Consumer<Page> draw) {
         Page page = new Page();
         page.inventory = Bukkit.createInventory(page, 54, color(title));
@@ -139,6 +144,7 @@ final class SettingsMenu implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> p.openInventory(page.inventory));
     }
 
+    /** Startseite: je Gruppe eine Reihe, vorne ein Schild mit dem Namen. */
     void openServer(Player p) {
         open(p, "BeaconPlus: Einstellungen", page -> {
             for (int row = 0; row < Setting.SERVER.size(); row++) {
@@ -156,6 +162,7 @@ final class SettingsMenu implements Listener {
         });
     }
 
+    /** Liste aller Effekte aus effects.yml. */
     private void openEffects(Player p) {
         open(p, "BeaconPlus: Effekte", page -> {
             int slot = 0;
@@ -170,6 +177,7 @@ final class SettingsMenu implements Listener {
         });
     }
 
+    /** Einstellungen eines einzelnen Effekts. Löschen braucht zwei Klicks. */
     private void openEffect(Player p, String id) {
         open(p, "BeaconPlus: " + id, page -> {
             Effect e = plugin.effects.get(id);
@@ -192,6 +200,7 @@ final class SettingsMenu implements Listener {
         });
     }
 
+    /** Auswahl für einen neuen Effekt: zuerst die Spezialeffekte, dann alle aus Minecraft nach Alphabet. */
     // ponytail: eine Seite reicht für alle Effekte von 26.3, weitere gehen über /beaconplus effect add
     private void openAdd(Player p) {
         open(p, "BeaconPlus: Neuer Effekt", page -> {
@@ -229,6 +238,7 @@ final class SettingsMenu implements Listener {
         return GERMAN.getOrDefault(key, Setting.pretty(key));
     }
 
+    /** Ein Feld für eine Einstellung. Schalter und Zahlen ändern sich direkt, Items wählt man aus dem eigenen Inventar. */
     private void setting(Page page, int slot, Setting s, Object value, Save save) {
         boolean picking = s.path().equals(page.pickingPath);
         List<String> lore = new ArrayList<>(List.of("&7" + s.hint(), "&7Aktuell: &f" + s.show(value)));
@@ -258,11 +268,13 @@ final class SettingsMenu implements Listener {
         });
     }
 
+    /** Wie im Beacon-Menü: nichts hineinziehen, nichts herausnehmen. */
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof Page) event.setCancelled(true);
     }
 
+    /** Prüft das Recht bei jedem Klick neu, falls es jemand verliert, während das Menü offen ist. */
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof Page page)) return;

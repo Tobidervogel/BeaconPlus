@@ -32,9 +32,28 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
+/**
+ * Startpunkt des Plugins. Der Server ruft {@link #onEnable()} beim Start und {@link #onDisable()} beim Beenden auf.
+ *
+ * <p>So hängen die Klassen zusammen:
+ * <ul>
+ *   <li>{@code BeaconPlus}: Start, Config, Befehle und der Takt, der die Effekte verteilt</li>
+ *   <li>{@link BeaconMenu}: das Menü am Beacon (Schleichen und Rechtsklick)</li>
+ *   <li>{@link SettingsMenu}: das Einstellungsmenü für Operatoren</li>
+ *   <li>{@link Setting}: Liste aller Einstellungen mit ihren erlaubten Werten</li>
+ *   <li>{@link Specials}: Effekte, die es in Minecraft nicht gibt, zum Beispiel Gleiten</li>
+ *   <li>{@link BeaconStore}: speichert in beacons.yml, was an welchem Beacon aktiv ist</li>
+ *   <li>{@link Signature} und {@link Updater}: Prüfung der Jar und automatische Updates</li>
+ * </ul>
+ *
+ * <p>Guter Einstieg zum Lesen: erst {@link #onEnable()}, dann {@link #applyEffects()}.
+ */
 public final class BeaconPlus extends JavaPlugin {
 
-    /** Genau eins von type und special ist gesetzt. */
+    /**
+     * Ein Eintrag aus effects.yml, fertig geprüft. Genau eins von type und special ist gesetzt:
+     * type bei Effekten aus Minecraft, special bei denen von BeaconPlus.
+     */
     record Effect(String id, String name, PotionEffectType type, Special special, Material icon, int maxLevel, Material item, int baseCost,
             boolean enabled, boolean players, int minTier) {
 
@@ -43,8 +62,10 @@ public final class BeaconPlus extends JavaPlugin {
         }
     }
 
+    /** So oft verteilt das Plugin die Effekte. 20 Ticks sind eine Sekunde, 80 also vier, genau wie beim normalen Beacon. */
     private static final int TICK_INTERVAL = 80;
 
+    /** Alle Effekte aus effects.yml. LinkedHashMap behält die Reihenfolge der Datei, so stehen sie auch im Menü. */
     final Map<String, Effect> effects = new LinkedHashMap<>();
     BeaconStore store;
     /** Geprüfte Werte aus config.yml, Schlüssel ist der Pfad. */
@@ -56,6 +77,7 @@ public final class BeaconPlus extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        // Zuerst die eigene Jar prüfen. Nur das unveränderte Original startet.
         try {
             Signature.verify(getFile());
         } catch (IOException ex) {
@@ -63,6 +85,7 @@ public final class BeaconPlus extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Die Vorlagen aus der Jar in den Plugin-Ordner legen, aber nur, wenn dort noch nichts liegt.
         effectsFile = new File(getDataFolder(), "effects.yml");
         saveDefaultConfig();
         if (!effectsFile.exists()) saveResource("effects.yml", false);
@@ -74,6 +97,7 @@ public final class BeaconPlus extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Config lesen, dann Ereignisse anmelden: ab da meldet der Server Klicks, Stürze und so weiter.
         reload();
         getLogger().info(effects.size() + " Effekte geladen, " + store.beacons.size() + " Beacons gespeichert.");
         settingsMenu = new SettingsMenu(this);
@@ -81,6 +105,7 @@ public final class BeaconPlus extends JavaPlugin {
         getServer().getPluginManager().registerEvents(specials, this);
         getServer().getPluginManager().registerEvents(settingsMenu, this);
         getServer().getPluginManager().registerEvents(new BeaconMenu(this), this);
+        // Der Herzschlag des Plugins.
         getServer().getScheduler().runTaskTimer(this, this::applyEffects, TICK_INTERVAL, TICK_INTERVAL);
         if (flag("update.auto")) checkForUpdate(getServer().getConsoleSender());
     }
@@ -139,6 +164,7 @@ public final class BeaconPlus extends JavaPlugin {
         return problems;
     }
 
+    /** Macht aus einem Abschnitt in effects.yml einen Effekt. Wirft mit verständlichem Grund, wenn etwas nicht stimmt. */
     private static Effect readEffect(String id, ConfigurationSection s) {
         if (!id.matches("[a-z0-9_-]+")) throw new IllegalArgumentException("Kennung nur aus a-z, 0-9, _ und -");
         if (s == null) throw new IllegalArgumentException("Angaben fehlen");
@@ -150,6 +176,7 @@ public final class BeaconPlus extends JavaPlugin {
                 (Integer) effectValue(s, "min-tier"));
     }
 
+    /** Gilt für alles, was bei einem Effekt in der Datei fehlt. */
     private static final Map<String, String> EFFECT_DEFAULTS = Map.of("icon", "POTION", "max-level", "1", "item", "DIAMOND",
             "base-cost", "16", "enabled", "true", "players", "true", "min-tier", "1");
 
@@ -157,6 +184,7 @@ public final class BeaconPlus extends JavaPlugin {
         return Setting.find(Setting.EFFECT, key).parse(s.getString(key, EFFECT_DEFAULTS.get(key)));
     }
 
+    /** Sucht den Effekt in der Liste des Servers. So gehen auch Effekte, die Minecraft später dazubekommt. */
     private static PotionEffectType effectType(String name) {
         NamespacedKey key = NamespacedKey.fromString(name.toLowerCase(Locale.ROOT));
         PotionEffectType type = key == null || name.isEmpty() ? null : Registry.EFFECT.get(key);
@@ -165,6 +193,7 @@ public final class BeaconPlus extends JavaPlugin {
         return type;
     }
 
+    // Kurzformen für die Einstellungen aus config.yml: Schalter, Zahl, alles andere.
     boolean flag(String path) {
         return (Boolean) values.get(path);
     }
@@ -186,6 +215,8 @@ public final class BeaconPlus extends JavaPlugin {
         values.put(s.path(), value);
     }
 
+    // Die drei Änderungen an effects.yml: Datei laden, ändern, prüfen und erst dann speichern.
+    // Schlägt readEffect fehl, bleibt die Datei, wie sie war.
     void setEffect(String id, String key, Object value) throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = loadEffects(id, true);
         ConfigurationSection s = yaml.getConfigurationSection(id);
@@ -216,6 +247,7 @@ public final class BeaconPlus extends JavaPlugin {
         reload();
     }
 
+    /** Lädt effects.yml frisch von der Platte und prüft, ob es die Kennung schon gibt oder noch nicht. */
     private YamlConfiguration loadEffects(String id, boolean mustExist) throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(effectsFile);
@@ -225,12 +257,18 @@ public final class BeaconPlus extends JavaPlugin {
         return yaml;
     }
 
+    /**
+     * Läuft alle vier Sekunden: geht jeden gespeicherten Beacon durch und gibt allen Spielern im Bereich die Effekte.
+     * Die Wirkdauer ist länger als der Abstand, deshalb reißt ein Effekt nicht ab, solange man im Bereich bleibt.
+     */
     private void applyEffects() {
         boolean changed = false;
         for (Iterator<Map.Entry<BeaconStore.Pos, BeaconStore.Entry>> it = store.beacons.entrySet().iterator(); it.hasNext();) {
             var next = it.next();
             BeaconStore.Pos pos = next.getKey();
             BeaconStore.Entry entry = next.getValue();
+            // Nicht geladene Chunks überspringen. Sie nur dafür zu laden, würde den Server bremsen.
+            // >> 4 teilt durch 16 und macht aus der Blockposition die Nummer des Chunks.
             World world = Bukkit.getWorld(pos.world());
             if (world == null || !world.isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) continue;
             Block block = world.getBlockAt(pos.x(), pos.y(), pos.z());
@@ -248,11 +286,13 @@ public final class BeaconPlus extends JavaPlugin {
             boolean particles = flag("effect.particles");
             double range = range(tier, entry);
             for (Player p : world.getPlayers()) {
+                // + 0,5, weil die Mitte des Blocks zählt und nicht seine Ecke.
                 Location l = p.getLocation();
                 if (!inRange(l.getX() - pos.x() - 0.5, l.getY() - pos.y(), l.getZ() - pos.z() - 0.5, range)) continue;
                 entry.effects.forEach((id, level) -> {
                     Effect e = effects.get(id);
                     if (e != null && e.enabled() && tier >= e.minTier()) {
+                        // Senkt der Operator später die höchste Stufe, gilt die neue Grenze auch für alte Käufe.
                         int strength = Math.min(level, e.maxLevel());
                         if (e.special() != null) specials.give(p, e.special(), strength, ticks);
                         else p.addPotionEffect(new PotionEffect(e.type(), ticks, strength - 1, true, particles, true));
@@ -268,6 +308,7 @@ public final class BeaconPlus extends JavaPlugin {
         if (!(block.getState() instanceof Beacon beacon) || beacon.getTier() == 0) return 0;
         if (!flag("effect.need-free-sky")) return beacon.getTier();
         World w = block.getWorld();
+        // Jeden Block über dem Beacon ansehen. Durchsichtiges lässt den Strahl durch, wie im Original.
         int top = w.getHighestBlockYAt(block.getX(), block.getZ(), HeightMap.WORLD_SURFACE);
         for (int y = block.getY() + 1; y <= top; y++) {
             Material m = w.getBlockAt(block.getX(), y, block.getZ()).getType();
@@ -295,6 +336,7 @@ public final class BeaconPlus extends JavaPlugin {
         return ChatColor.translateAlternateColorCodes('&', s);
     }
 
+    /** Sucht im Hintergrund nach einer neuen Version. Im Haupttakt würde der Server so lange stehen bleiben. */
     void checkForUpdate(CommandSender to) {
         String repo = getConfig().getString("update.repo", "");
         String current = getDescription().getVersion();
@@ -311,6 +353,7 @@ public final class BeaconPlus extends JavaPlugin {
             } catch (Exception ex) {
                 result = "Update nicht möglich, die bisherige Version bleibt: " + ex.getMessage();
             }
+            // Zurück in den Haupttakt: Nachrichten und Spieler darf man nur dort anfassen.
             String text = result;
             if (isEnabled()) getServer().getScheduler().runTask(this, () -> to.sendMessage(msg("prefix") + text));
         });
@@ -329,6 +372,7 @@ public final class BeaconPlus extends JavaPlugin {
         return true;
     }
 
+    /** Führt den Befehl aus und liefert die Antwort. Das Recht beaconplus.admin prüft der Server vorher über plugin.yml. */
     private String run(CommandSender sender, String[] a) throws IOException, InvalidConfigurationException {
         String sub = a.length == 0 ? "settings" : a[0].toLowerCase(Locale.ROOT);
         String second = a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "";
@@ -379,6 +423,7 @@ public final class BeaconPlus extends JavaPlugin {
                 /beaconplus update""";
     }
 
+    /** Hängt gefundene Fehler rot an die Antwort an. */
     private String reloadAnswer(String ok) {
         List<String> problems = reload();
         return problems.isEmpty() ? ok : ok + "\n" + ChatColor.RED + String.join("\n" + ChatColor.RED, problems);

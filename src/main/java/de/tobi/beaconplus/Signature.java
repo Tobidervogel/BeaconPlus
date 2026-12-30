@@ -10,7 +10,12 @@ import java.util.Collections;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
-/** Prüft, ob jede Datei einer Jar mit dem BeaconPlus-Schlüssel signiert ist. Bordmittel von Java (jarsigner). */
+/**
+ * Prüft, ob jede Datei einer Jar mit dem BeaconPlus-Schlüssel signiert ist.
+ *
+ * <p>Eine Signatur ist wie ein Siegel: Nur wer den geheimen Schlüssel hat, kann es anbringen, aber jeder kann es prüfen.
+ * Wird danach auch nur ein Zeichen geändert, passt es nicht mehr. Das Prüfen übernimmt Java selbst.
+ */
 final class Signature {
 
     /** SHA-256 des Zertifikats. Der geheime Schlüssel dazu gehört nie ins Projekt. */
@@ -41,6 +46,7 @@ final class Signature {
         }
     }
 
+    /** Hat jemand mit genau unserem Zertifikat unterschrieben? Eine gültige, aber fremde Signatur reicht nicht. */
     private static boolean signedByUs(JarEntry entry) throws CertificateException {
         CodeSigner[] signers = entry.getCodeSigners();
         if (signers == null) return false;
